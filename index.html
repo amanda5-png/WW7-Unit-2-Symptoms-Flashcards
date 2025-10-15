@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Symptoms Flashcards 症狀字卡</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0369a1">
+  <style>
+    :root{ --bg1:#0ea5e9;--bg2:#0369a1;--fg:#fff;--good:#10b981;--warn:#f59e0b;--chip:#4ade80; }
+    *{box-sizing:border-box} html,body{height:100%}
+    body{ margin:0;padding:24px;display:flex;flex-direction:column;align-items:center;gap:16px;
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,Apple Color Emoji,Segoe UI Emoji;
+      background:linear-gradient(135deg,var(--bg1),var(--bg2));
+    }
+    .container{width:min(760px,100%);text-align:center;padding-bottom:96px}
+    .header{color:var(--fg)}
+    .header h1{margin:.25rem 0 0;font-size:clamp(1.2rem,4vw,2.2rem);text-shadow:2px 2px 4px rgba(0,0,0,.3)}
+    .sub{opacity:.95}
+    .toolbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:12px 0}
+    .chip{background:rgba(255,255,255,.18);color:#fff;border:1.5px solid rgba(255,255,255,.7);border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:600}
+    .chip[aria-pressed="true"]{background:#0001}
+    .progress{background:rgba(255,255,255,.2);border-radius:20px;padding:10px;margin:10px 0;color:#fff}
+    .progress-row{display:flex;align-items:center;gap:12px;justify-content:space-between}
+    .progress-text{font-size:1rem}
+    .progress-bar{background:rgba(255,255,255,.35);border-radius:15px;height:10px;overflow:hidden;flex:1}
+    .progress-fill{background:var(--chip);height:100%;border-radius:15px;transition:width .3s ease;width:0%}
+    .flashcard{position:relative;width:min(700px,92vw);height:380px;margin:12px auto;background:#fff;border-radius:24px;
+      box-shadow:0 14px 36px rgba(0,0,0,.22);cursor:pointer;transform-style:preserve-3d;transition:transform .6s}
+    .flashcard.flipped{transform:rotateY(180deg)}
+    .card-face{position:absolute;inset:0;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:36px;backface-visibility:hidden}
+    .card-front{background:linear-gradient(135deg,#34d399,#059669);color:#fff}
+    .card-back{background:linear-gradient(135deg,#60a5fa,#0ea5e9);color:#fff;transform:rotateY(180deg)}
+    .word-text{font-size:clamp(1.8rem,5.5vw,2.8rem);font-weight:800;text-shadow:2px 2px 4px rgba(0,0,0,.3);line-height:1.2}
+    .ipa{opacity:.95;font-size:1.1rem;background:#0000001a;border-radius:999px;padding:6px 12px}
+    .definition{font-size:1.2rem;opacity:.97}
+    .row{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+    .audio-button{background:rgba(255,255,255,.22);border:2px solid #fff;border-radius:999px;width:84px;height:84px;display:grid;place-items:center;font-size:2rem;
+      transition:transform .14s ease,background .2s ease}
+    .audio-button:hover{transform:scale(1.06);background:rgba(255,255,255,.32)}
+    .action-buttons{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+    .btn{min-width:150px;padding:12px 20px;border-radius:999px;border:none;font-weight:700;font-size:1.05rem;cursor:pointer;transition:transform .15s ease,filter .2s ease}
+    .btn:active{transform:translateY(1px)} .btn-learned{background:var(--good);color:#fff} .btn-learned:hover{filter:brightness(.95)}
+    .btn-study{background:var(--warn);color:#fff} .btn-study:hover{filter:brightness(.95)}
+    .navigation{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:10;display:flex;gap:12px}
+    .nav-btn{background:rgba(255,255,255,.2);color:#fff;border:2px solid #fff;padding:10px 20px;border-radius:20px;font-weight:700;cursor:pointer}
+    .completion-message{background:rgba(255,255,255,.94);color:#111;padding:28px;border-radius:20px;margin-top:16px;display:none}
+    @media (max-width:600px){ .flashcard{height:360px} }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header" role="banner">
+      <h1>Symptoms Flashcards 症狀字卡</h1>
+      <p class="sub" aria-live="polite">空白鍵/Enter 翻面；←/→ 切換；1=學會 2=待加強；可安裝與離線</p>
+    </div>
+
+    <div class="toolbar" role="group" aria-label="Options">
+      <button id="modeAll" class="chip" aria-pressed="true">全部</button>
+      <button id="modeStudy" class="chip" aria-pressed="false">只看待加強</button>
+      <button id="shuffleBtn" class="chip" aria-pressed="false">亂數播放</button>
+      <button id="resetBtn" class="chip" aria-pressed="false">重置進度</button>
+      <button id="installBtn" class="chip" aria-pressed="false" hidden>安裝 App</button>
+    </div>
+
+    <div class="progress" aria-label="學習進度">
+      <div class="progress-row">
+        <div class="progress-text"><span id="countLearned">0</span>/<span id="countTotal">0</span> 已學會</div>
+        <div class="progress-bar" aria-hidden="true"><div class="progress-fill" id="progressFill"></div></div>
+      </div>
+    </div>
+
+    <div class="flashcard" id="flashcard" tabindex="0" aria-live="polite" aria-label="字卡" role="button">
+      <div class="card-face card-front">
+        <div class="row">
+          <div class="audio-button" id="speakBtn" title="發音 (Enter)" aria-label="播放發音" role="button">🔊</div>
+        </div>
+        <div class="word-text" id="wordText">cold</div>
+        <div class="ipa" id="ipa">/koʊld/</div>
+      </div>
+      <div class="card-face card-back">
+        <div class="definition" id="definition">感冒</div>
+        <div class="action-buttons">
+          <button class="btn btn-learned" id="learnedBtn">我學會了 ✓</button>
+          <button class="btn btn-study" id="studyBtn">還需要學習 📚</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="navigation" role="group" aria-label="Navigation">
+      <button class="nav-btn" id="prevBtn">← 上一頁</button>
+      <button class="nav-btn" id="nextBtn">下一頁 →</button>
+    </div>
+
+    <div class="completion-message" id="completionMessage">
+      <h2>🎉 恭喜完成學習！</h2>
+      <p>你已經學會了所有單字的發音與意思。隨時可以重置或改為「只看待加強」複習模式。</p>
+      <button class="btn btn-learned" id="restartBtn">重新開始</button>
+    </div>
+  </div>
+
+  <script>
+    // --- PWA registration ---
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js'); });
+    }
+    let deferredPrompt;
+    const installBtn = document.getElementById('installBtn');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.hidden = false;
+    });
+    installBtn?.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      installBtn.hidden = true;
+    });
+
+    // --- Data (no emoji) ---
+    const vocabulary = [
+      {word:"cold",        definition:"感冒",                 ipa:"/koʊld/"},
+      {word:"cough",       definition:"咳嗽",                 ipa:"/kɔːf/"},
+      {word:"fever",       definition:"發燒",                 ipa:"/ˈfiːvər/"},
+      {word:"headache",    definition:"頭痛",                 ipa:"/ˈhɛdˌeɪk/"},
+      {word:"stomachache", definition:"胃痛",                 ipa:"/ˈstʌməkˌeɪk/"},
+      {word:"toothache",   definition:"牙痛",                 ipa:"/ˈtuːθˌeɪk/"},
+      {word:"runny nose",  definition:"流鼻涕",               ipa:"/ˈrʌni ˌnoʊz/"},
+      {word:"sore throat", definition:"喉嚨痛",               ipa:"/sɔːr ˈθroʊt/"},
+      {word:"wrong",       definition:"錯誤的；不對勁的",      ipa:"/rɔːŋ/"}
+    ];
+
+    // --- State & persistence ---
+    const STORAGE_KEY = "symptoms-cards-noemoji-slowtts-progress-v1";
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    let currentCardIndex = saved.currentIndex ?? 0;
+    let learned = new Set(saved.learned ?? []);
+    let study = new Set(saved.study ?? []);
+    let modeStudyOnly = saved.modeStudyOnly ?? false;
+    let shuffled = saved.shuffled ?? false;
+
+    const order = [...vocabulary.keys()];
+    function shuffleArray(arr){for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}};
+    if(shuffled) shuffleArray(order);
+    function persist(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        currentIndex: currentCardIndex,
+        learned: [...learned],
+        study: [...study],
+        modeStudyOnly,
+        shuffled
+      }));
+    }
+
+    // --- Elements ---
+    const flashcard = document.getElementById('flashcard');
+    const speakBtn = document.getElementById('speakBtn');
+    const learnedBtn = document.getElementById('learnedBtn');
+    const studyBtn = document.getElementById('studyBtn');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const progressFill = document.getElementById('progressFill');
+    const countLearned = document.getElementById('countLearned');
+    const countTotal = document.getElementById('countTotal');
+
+    const wordText = document.getElementById('wordText');
+    const definition = document.getElementById('definition');
+    const ipaEl = document.getElementById('ipa');
+
+    const modeAllBtn = document.getElementById('modeAll');
+    const modeStudyBtn = document.getElementById('modeStudy');
+    const shuffleBtn = document.getElementById('shuffleBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    countTotal.textContent = vocabulary.length;
+
+    // --- TTS (no picker), slow rate 0.8 ---
+    function chooseVoice(){
+      const voices = window.speechSynthesis.getVoices();
+      return voices.find(v=>/en-US/.test(v.lang)) || voices.find(v=>/en-GB/.test(v.lang)) || voices.find(v=>/^en/.test(v.lang)) || null;
+    }
+    let chosenVoice = null;
+    function refreshVoice(){ chosenVoice = chooseVoice(); }
+    window.speechSynthesis.onvoiceschanged = refreshVoice;
+    refreshVoice();
+    function speak(text){
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = chosenVoice?.lang || 'en-US';
+      if(chosenVoice) u.voice = chosenVoice;
+      u.rate = 0.8; // slower speech
+      u.pitch = 1; u.volume = 1;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    }
+
+    // --- Filtering/index helpers ---
+    function isVisibleIndex(i){
+      if(!modeStudyOnly) return true;
+      return study.has(i) || !learned.has(i);
+    }
+    function nextVisible(from){
+      for(let k=1;k<=order.length;k++){
+        const idx = order[(from + k) % order.length];
+        if(isVisibleIndex(idx)) return idx;
+      }
+      return from;
+    }
+    function prevVisible(from){
+      for(let k=1;k<=order.length;k++){
+        const idx = order[(from - k + order.length) % order.length];
+        if(isVisibleIndex(idx)) return idx;
+      }
+      return from;
+    }
+
+    // --- UI update ---
+    function updateCard(){
+      const cardIdx = order[currentCardIndex];
+      const item = vocabulary[cardIdx];
+      wordText.textContent = item.word;
+      definition.textContent = item.definition;
+      ipaEl.textContent = item.ipa || '';
+
+      flashcard.classList.remove('flipped');
+      updateProgress();
+      persist();
+
+      const allLearned = learned.size === vocabulary.length;
+      document.querySelector('.completion-message').style.display = allLearned && !modeStudyOnly ? 'block' : 'none';
+      document.querySelector('.flashcard').style.display = allLearned && !modeStudyOnly ? 'none' : 'block';
+      document.querySelector('.navigation').style.display = allLearned && !modeStudyOnly ? 'none' : 'flex';
+    }
+    function updateProgress(){
+      const pct = (learned.size / vocabulary.length) * 100;
+      progressFill.style.width = pct + '%';
+      countLearned.textContent = learned.size;
+    }
+
+    // --- Actions ---
+    function flipCard(){ flashcard.classList.toggle('flipped'); }
+    function markAsLearned(){
+      const idx = order[currentCardIndex];
+      learned.add(idx); study.delete(idx);
+      updateProgress(); persist();
+      currentCardIndex = order.indexOf(nextVisible(order[currentCardIndex]));
+      updateCard();
+    }
+    function markAsStudy(){
+      const idx = order[currentCardIndex];
+      study.add(idx); learned.delete(idx);
+      updateProgress(); persist();
+      currentCardIndex = order.indexOf(nextVisible(order[currentCardIndex]));
+      updateCard();
+    }
+    function goNext(){ currentCardIndex = order.indexOf(nextVisible(order[currentCardIndex])); updateCard(); }
+    function goPrev(){ currentCardIndex = order.indexOf(prevVisible(order[currentCardIndex])); updateCard(); }
+
+    // --- Wire events ---
+    flashcard.addEventListener('click', e=>{
+      if(e.target.closest('#speakBtn') || e.target.closest('#learnedBtn') || e.target.closest('#studyBtn')) return;
+      flipCard();
+    });
+    speakBtn.addEventListener('click', e=>{ e.stopPropagation(); speak(vocabulary[order[currentCardIndex]].word); speakBtn.style.transform='scale(.94)'; setTimeout(()=>speakBtn.style.transform='scale(1)',140); });
+    learnedBtn.addEventListener('click', e=>{ e.stopPropagation(); markAsLearned(); });
+    studyBtn.addEventListener('click', e=>{ e.stopPropagation(); markAsStudy(); });
+    prevBtn.addEventListener('click', goPrev);
+    nextBtn.addEventListener('click', goNext);
+
+    modeAllBtn.addEventListener('click',()=>{ modeStudyOnly=false; modeAllBtn.setAttribute('aria-pressed','true'); modeStudyBtn.setAttribute('aria-pressed','false'); updateCard(); persist(); });
+    modeStudyBtn.addEventListener('click',()=>{ modeStudyOnly=true; modeStudyBtn.setAttribute('aria-pressed','true'); modeAllBtn.setAttribute('aria-pressed','false'); updateCard(); persist(); });
+    shuffleBtn.addEventListener('click',()=>{
+      shuffled = !shuffled; shuffleBtn.setAttribute('aria-pressed', String(shuffled));
+      order.length=0; for(let i=0;i<vocabulary.length;i++) order.push(i);
+      if(shuffled) shuffleArray(order);
+      currentCardIndex = 0; updateCard(); persist();
+    });
+    resetBtn.addEventListener('click',()=>{
+      if(confirm('確定要清除學習進度嗎？')){
+        learned.clear(); study.clear(); currentCardIndex = 0; modeStudyOnly=false; shuffled=false;
+        modeAllBtn.setAttribute('aria-pressed','true'); modeStudyBtn.setAttribute('aria-pressed','false'); shuffleBtn.setAttribute('aria-pressed','false');
+        updateCard(); persist();
+      }
+    });
+    restartBtn?.addEventListener('click',()=>{ learned.clear(); study.clear(); currentCardIndex = 0; updateCard(); persist(); });
+
+    // Keyboard navigation
+    document.addEventListener('keydown', (ev)=>{
+      if(ev.key===' '||ev.key==='Enter'){ ev.preventDefault(); flipCard(); }
+      else if(ev.key==='ArrowLeft'){ ev.preventDefault(); goPrev(); }
+      else if(ev.key==='ArrowRight'){ ev.preventDefault(); goNext(); }
+      else if(ev.key==='1'){ ev.preventDefault(); markAsLearned(); }
+      else if(ev.key==='2'){ ev.preventDefault(); markAsStudy(); }
+    });
+
+    // Init
+    const countTotalEl = document.getElementById('countTotal');
+    if (countTotalEl) countTotalEl.textContent = vocabulary.length;
+    updateCard();
+  </script>
+</body>
+</html>
